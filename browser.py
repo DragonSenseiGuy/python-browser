@@ -5,6 +5,20 @@ import tkinter
 WIDTH, HEIGHT = 800, 600
 HSTEP, VSTEP = 13, 18
 
+class Text:
+    def __init__(self, text):
+        self.text = text
+
+    def __repr__(self):
+        return "Text('{}')".format(self.text)
+
+class Tag:
+    def __init__(self, text):
+        self.text = text
+
+    def __repr__(self):
+        return "Tag('{}')".format(self.text)
+
 class Browser:
     def __init__(self):
         self.window = tkinter.Tk()
@@ -14,18 +28,26 @@ class Browser:
             height=HEIGHT
         )
         self.canvas.pack()
+        self.scroll = 0
+        self.window.bind("<Down>", self.scrolldown)
+        self.window.bind("<MouseWheel>", self.scrolldown)
 
     def load(self, url):
         body = url.request()
-        text = body
+        tokens = lex(body)
+        self.display_list = layout(tokens)
+        self.draw()
 
-        cursor_x, cursor_y = HSTEP, VSTEP
-        for c in text:
-            self.canvas.create_text(cursor_x, cursor_y, text=c)
-            cursor_x += HSTEP
-            if cursor_x >= WIDTH - HSTEP:
-                cursor_y += VSTEP
-                cursor_x = HSTEP
+    def draw(self):
+        self.canvas.delete("all")
+        for x, y, c in self.display_list:
+            if y > self.scroll + HEIGHT: continue
+            if y + VSTEP < self.scroll: continue
+            self.canvas.create_text(x, y - self.scroll, text=c)
+
+    def scrolldown(self, e):
+        self.scroll += VSTEP
+        self.draw()
 
 class URL:
     def __init__(self, url):
@@ -83,27 +105,52 @@ class URL:
         return content
 
 def lex(body):
+    out = []
     text = ""
     in_tag = False
     for c in body:
         if c == "<":
             in_tag = True
+            if text:
+                out.append(Text(text))
+                text = ""
         elif c == ">":
             in_tag = False
-        elif not in_tag:
+            out.append(Tag(text))
+            text = ""
+        else:
             text += c
-    return text
+    if not in_tag and text:
+        out.append(Text(text))
+    return out
 
-def layout(text):
+def layout(tokens):
     display_list = []
     cursor_x, cursor_y = HSTEP, VSTEP
-    for c in text:
-        display_list.append((cursor_x, cursor_y, c))
-        self.canvas.create_text(cursor_x, cursor_y, text=c)
-        cursor_x += HSTEP
-        if cursor_x >= WIDTH - HSTEP:
-            cursor_y += VSTEP
-            cursor_x = HSTEP
+    in_script = False
+    in_style = False
+    
+    for token in tokens:
+        if isinstance(token, Tag):
+            if token.text.startswith("script"):
+                in_script = True
+            elif token.text.startswith("/script"):
+                in_script = False
+            elif token.text.startswith("style"):
+                in_style = True
+            elif token.text.startswith("/style"):
+                in_style = False
+            continue
+
+        if in_script or in_style:
+            continue
+
+        for c in token.text:
+            display_list.append((cursor_x, cursor_y, c))
+            cursor_x += HSTEP
+            if cursor_x >= WIDTH - HSTEP:
+                cursor_y += VSTEP
+                cursor_x = HSTEP
     return display_list
 
 
